@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TaxiMeter GT ULTRA PRO 2000</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#facc15">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css" />
+    
+    <style>
+        :root { 
+            --gold: #facc15; 
+            --bg: #0b1120; 
+            --panel: #111827;
+            --panel-glass: rgba(17, 24, 39, 0.95);
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --estimate: #8b5cf6;
+        }
+        
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { margin: 0; background: var(--bg); color: white; overflow-x: hidden; }
+        
+        header { 
+            background: var(--panel); padding: 16px; text-align: center; 
+            font-weight: bold; font-size: 20px; border-bottom: 2px solid var(--gold); 
+            letter-spacing: 1px; 
+        }
+        
+        nav { display: flex; background: var(--panel); position: sticky; top: 0; z-index: 1000; }
+        nav button { 
+            flex: 1; padding: 14px; border: none; background: transparent; 
+            color: #94a3b8; font-weight: bold; cursor: pointer; transition: 0.3s;
+        }
+        nav button.active { 
+            color: var(--gold); border-bottom: 3px solid var(--gold); 
+            background: rgba(250, 204, 21, 0.1);
+        }
+        
+        .screen { display: none; padding: 12px; animation: fadeIn 0.3s ease; }
+        .screen.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        #map { 
+            height: 250px; border-radius: 16px; border: 2px solid var(--gold); 
+            box-shadow: 0 8px 20px rgba(0,0,0,0.6); margin-bottom: 12px; z-index: 1;
+        }
+        
+        .panel { 
+            background: var(--panel-glass); backdrop-filter: blur(10px);
+            padding: 16px; border-radius: 16px; margin-top: 12px; 
+            border: 1px solid rgba(250, 204, 21, 0.2); 
+        }
+        
+        .fare { font-size: 48px; text-align: center; color: var(--gold); font-weight: bold; margin: 10px 0; }
+        
+        .profile-selector { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 15px; }
+        .profile-btn { 
+            background: #1f2937; border: 1px solid #374151; color: #9ca3af; 
+            padding: 10px 5px; border-radius: 10px; font-size: 12px; font-weight: bold; cursor: pointer;
+        }
+        .profile-btn.active { background: var(--gold); color: black; border-color: var(--gold); }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 15px 0; }
+        .stat-card { background: #1f2937; padding: 10px; border-radius: 12px; text-align: center; }
+        .stat-card .value { font-size: 18px; font-weight: bold; color: var(--gold); }
+        .stat-card .label { font-size: 10px; color: #9ca3af; }
+        
+        .net-profit { 
+            color: #4ade80; font-weight: bold; text-align: center; 
+            padding: 10px; background: rgba(74, 222, 128, 0.1); border-radius: 10px; 
+        }
+        
+        .search-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+        .search-input { 
+            flex: 1; padding: 12px; border-radius: 10px; border: 1px solid #374151; 
+            background: #1f2937; color: white; 
+        }
+        .search-btn { background: var(--estimate); color: white; border: none; border-radius: 10px; padding: 0 15px; }
+        
+        .suggestions { 
+            background: #1f2937; border-radius: 10px; max-height: 200px; overflow-y: auto; 
+            display: none; border: 1px solid var(--gold); margin-bottom: 10px; position: relative; z-index: 100;
+        }
+        .suggestion-item { padding: 12px; border-bottom: 1px solid #374151; cursor: pointer; }
+        .suggestion-item:hover { background: var(--estimate); }
+        
+        .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+        button { padding: 14px 5px; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        button:active { transform: scale(0.96); }
+        .btn-start { background: var(--success); color: white; }
+        .btn-pause { background: var(--warning); color: white; }
+        .btn-stop { background: var(--danger); color: white; }
+        .btn-action { background: #1f2937; color: white; border: 1px solid #374151; }
+        .btn-whatsapp { background: #25D366; color: white; }
+        .btn-estimate { background: var(--estimate); color: white; }
+        
+        .emergency-btn { background: #991b1b; color: white; width: 100%; margin-top: 15px; padding: 12px; border-radius: 12px; }
+        
+        .modal { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); backdrop-filter: blur(8px); }
+        .modal-content { background: var(--panel); margin: 10% auto; padding: 20px; width: 90%; max-width: 400px; border-radius: 20px; border: 2px solid var(--gold); }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; background: #1f2937; color: white; border: 1px solid #374151; }
+        
+        .estimate-card { 
+            background: linear-gradient(135deg, #1e1b4b, #111827);
+            border: 2px solid var(--estimate); border-radius: 16px; padding: 15px; 
+            margin: 10px 0; display: none; 
+        }
+        .estimate-card.show { display: block; }
+        .estimate-row { display: flex; justify-content: space-between; margin: 8px 0; }
+        .estimate-total { color: var(--estimate); font-size: 24px; font-weight: bold; text-align: center; margin: 10px 0; }
+        
+        .float-widget { 
+            position: fixed; bottom: 20px; right: 20px; background: var(--panel); 
+            border: 2px solid var(--gold); border-radius: 16px; padding: 15px; 
+            display: none; z-index: 9999; box-shadow: 0 8px 25px rgba(0,0,0,0.5); 
+        }
+        .float-widget.show { display: block; }
+        
+        .history-item { background: #1f2937; padding: 12px; border-radius: 10px; margin-bottom: 8px; border-left: 3px solid var(--gold); }
+        .maintenance-item { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #374151; }
+        
+        .layer-switch { display: flex; gap: 8px; margin-bottom: 5px; }
+        .layer-btn { background: #1f2937; color: white; border: 1px solid var(--gold); padding: 6px; border-radius: 8px; font-size: 11px; cursor: pointer; }
+        .layer-btn.active { background: var(--gold); color: black; }
+    </style>
+</head>
+<body>
+
+<header>🚖 TAXIMETER GT ULTRA PRO 2000</header>
+
+<nav>
+    <button id="nav-driver" class="active" onclick="showScreen('driver')">VIAJE</button>
+    <button id="nav-finance" onclick="showScreen('finance')">FINANZAS</button>
+    <button id="nav-maint" onclick="showScreen('maint')">MANTENIMIENTO</button>
+    <button id="nav-settings" onclick="showScreen('settings')">CONFIG</button>
+</nav>
+
+<!-- PANTALLA VIAJE -->
+<div id="driver" class="screen active">
+    <div id="map"></div>
+    
+    <div class="layer-switch">
+        <button class="layer-btn active" onclick="setTileLayer('dark')">🌙 Oscuro</button>
+        <button class="layer-btn" onclick="setTileLayer('satellite')">🛰️ Satélite</button>
+        <button class="layer-btn" onclick="setTileLayer('street')">🗺️ Calle</button>
+    </div>
+    
+    <div class="panel">
+        <div class="profile-selector">
+            <button class="profile-btn active" id="prof-normal" onclick="setProfile('normal')">🚕 Estándar</button>
+            <button class="profile-btn" id="prof-frecuente" onclick="setProfile('frecuente')">🤝 Frecuente</button>
+            <button class="profile-btn" id="prof-ejecutivo" onclick="setProfile('ejecutivo')">👔 Ejecutivo</button>
+        </div>
+        
+        <div class="fare" id="fare">Q0.00</div>
+        
+        <div class="stats-grid">
+            <div class="stat-card"><div class="value" id="distance">0.00</div><div class="label">KM</div></div>
+            <div class="stat-card"><div class="value" id="time">0</div><div class="label">MIN</div></div>
+            <div class="stat-card"><div class="value" id="speed">0</div><div class="label">KM/H</div></div>
+        </div>
+        
+        <div class="net-profit" id="netProfit">Ganancia Neta: Q0.00</div>
+        <div style="text-align: center; margin-top: 5px;" id="tripStatus">⚪ INACTIVO</div>
+    </div>
+    
+    <div class="search-bar">
+        <input type="text" id="destInput" class="search-input" placeholder="Buscar destino..." oninput="searchDestinations(this.value)">
+        <button class="search-btn" onclick="manualSearch()">🔍</button>
+    </div>
+    <div id="suggestions" class="suggestions"></div>
+    
+    <div id="estimateCard" class="estimate-card">
+        <h3 style="color: var(--estimate); text-align: center; margin: 0 0 10px;">📊 ESTIMACIÓN</h3>
+        <div id="estimateDetails"></div>
+        <div class="controls" style="margin-top: 15px;">
+            <button class="btn-whatsapp" onclick="shareEstimate()">💬 WhatsApp</button>
+            <button class="btn-action" onclick="useEstimateRoute()">🗺 Trazar</button>
+            <button class="btn-action" onclick="hideEstimate()">✖ Cerrar</button>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button class="btn-start" onclick="startTrip()">▶ INICIAR</button>
+        <button class="btn-pause" onclick="pauseTrip()">⏸ PAUSA</button>
+        <button class="btn-stop" onclick="endTrip()">⏹ FIN</button>
+    </div>
+    
+    <div class="controls">
+        <button class="btn-action" onclick="addExtra()">💰 EXTRA</button>
+        <button class="btn-action" onclick="toggleFloat()">🪟 FLOTANTE</button>
+        <button class="btn-action" onclick="openRouteModal()">📍 ESTIMAR</button>
+    </div>
+    
+    <button class="emergency-btn" onclick="sendEmergency()">⚠️ ALERTA DE SEGURIDAD</button>
+</div>
+
+<!-- PANTALLA FINANZAS -->
+<div id="finance" class="screen">
+    <div class="panel">
+        <h3>💰 ESTADO DE RESULTADOS</h3>
+        <div style="background:#1f2937; padding:15px; border-radius:12px; margin-bottom:15px;">
+            <div style="display:flex; justify-content:space-between;"><span>Viajes hoy:</span> <span id="statsTrips" style="color:var(--gold);">0</span></div>
+            <div style="display:flex; justify-content:space-between;"><span>Ingresos Brutos:</span> <span id="statsGross" style="color:var(--gold);">Q0.00</span></div>
+            <div style="display:flex; justify-content:space-between; color:#ef4444;"><span>⛽ Combustible:</span> <span id="statsFuel">Q0.00</span></div>
+            <div style="display:flex; justify-content:space-between; color:#f59e0b;"><span>🛠️ Mantenimiento:</span> <span id="statsMaint">Q0.00</span></div>
+            <hr style="border:0; border-top:1px solid #374151; margin:10px 0;">
+            <div style="display:flex; justify-content:space-between; font-size:20px; font-weight:bold; color:#4ade80;">
+                <span>NETO:</span> <span id="statsNet">Q0.00</span>
+            </div>
+        </div>
+        
+        <h3>📋 HISTORIAL DE VIAJES</h3>
+        <div id="historyList" style="max-height:200px; overflow-y:auto;"></div>
+        <button onclick="exportCSV()" class="btn-action" style="width:100%; margin-top:10px;">📥 EXPORTAR CSV</button>
+        <button onclick="clearHistory()" class="btn-stop" style="width:100%; margin-top:5px;">🗑 LIMPIAR</button>
+    </div>
+</div>
+
+<!-- PANTALLA MANTENIMIENTO -->
+<div id="maint" class="screen">
+    <div class="panel">
+        <h3>🛠️ REGISTRO DE MANTENIMIENTO</h3>
+        <div class="search-bar">
+            <input type="text" id="maintDesc" class="search-input" placeholder="Ej: Aceite, llantas...">
+            <input type="number" id="maintAmount" class="search-input" style="width:100px;" placeholder="Q">
+            <button class="btn-start" onclick="addMaintenance()">➕</button>
+        </div>
+        <div id="maintenanceList" class="maintenance-list" style="max-height:200px; overflow-y:auto;"></div>
+        <div style="display:flex; justify-content:space-between; margin-top:15px; background:#1f2937; padding:10px; border-radius:8px;">
+            <span>Total Mantenimiento:</span> <span id="totalMaint" style="color:#f59e0b;">Q0.00</span>
+        </div>
+    </div>
+</div>
+
+<!-- PANTALLA CONFIGURACIÓN -->
+<div id="settings" class="screen">
+    <div class="panel">
+        <h3>⚙️ CONFIGURACIÓN</h3>
+        <label>PIN Seguridad (4 dígitos)</label>
+        <input type="password" id="pinCode" maxlength="4" placeholder="****">
+        
+        <h4>💰 Tarifas</h4>
+        <label>Base (Q)</label><input type="number" id="cfg-base" value="10">
+        <label>Por KM (Q)</label><input type="number" id="cfg-km" value="5">
+        <label>Por Minuto (Q)</label><input type="number" id="cfg-min" value="1">
+        <label>Mínima (Q)</label><input type="number" id="cfg-minta" value="15">
+        
+        <h4>⛽ Combustible</h4>
+        <label>Rendimiento (Km/Gal)</label><input type="number" id="cfg-kpg" value="45">
+        <label>Precio Galón (Q)</label><input type="number" id="cfg-fuel" value="34.50">
+        
+        <h4>👥 Descuentos/Recargos</h4>
+        <label>Descuento Frecuente (%)</label><input type="number" id="cfg-desc" value="10">
+        <label>Recargo Ejecutivo (%)</label><input type="number" id="cfg-rec" value="20">
+        
+        <button class="btn-start" style="width:100%; margin-top:20px;" onclick="saveSettings()">💾 GUARDAR TODO</button>
+    </div>
+</div>
+
+<!-- MODAL DE BÚSQUEDA (alternativo) -->
+<div id="routeModal" class="modal">
+    <div class="modal-content">
+        <h3>📍 BUSCAR DESTINO</h3>
+        <input type="text" id="addressInput" placeholder="Ej: Aeropuerto Aurora" oninput="searchAddress()">
+        <div id="searchResults" style="margin-top:10px; max-height:200px; overflow-y:auto;"></div>
+        <button onclick="closeModal()" class="btn-action" style="width:100%; margin-top:10px;">CERRAR</button>
+    </div>
+</div>
+
+<!-- WIDGET FLOTANTE -->
+<div id="floatWidget" class="float-widget">
+    <div style="text-align:center; color:var(--gold); margin-bottom:8px;">🚖 VIAJE ACTIVO</div>
+    <div class="estimate-row"><span>💰</span> <span id="floatFare">Q0.00</span></div>
+    <div class="estimate-row"><span>📏</span> <span id="floatDist">0.00 km</span></div>
+    <div class="estimate-row"><span>⏱</span> <span id="floatTime">0 min</span></div>
+    <div class="estimate-total" id="floatNet">Q0.00</div>
+    <button onclick="toggleFloat()" style="width:100%; background:#1f2937;">OCULTAR</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+
+<script>
+    // REGISTRO DE SERVICE WORKER
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(err => console.log("SW Error", err));
+    }
+
+    // VARIABLES GLOBALES
+    let map, marker, routingControl, watchId, timer;
+    let active = false, paused = false;
+    let distance = 0, minutes = 0, fare = 0, extraCharges = 0;
+    let lastLat = null, lastLon = null;
+    let currentProfile = 'normal';
+    let currentEstimate = null;
+    let searchTimeout = null;
+    
+    let settings = {
+        base: 10, km: 5, min: 1, minta: 15,
+        kpg: 45, fuel: 34.50,
+        discount: 10, extra: 20,
+        pin: ''
+    };
+    
+    let history = JSON.parse(localStorage.getItem('taxi_history')) || [];
+    let maintenance = JSON.parse(localStorage.getItem('taxi_maintenance')) || [];
+
+    // INICIALIZACIÓN
+    window.onload = () => {
+        initMap();
+        loadSettings();
+        updateHistoryList();
+        updateMaintenanceList();
+        updateFinanceStats();
+        setInterval(updateFloat, 1000);
+    };
+
+    function initMap() {
+        map = L.map('map', { zoomControl: false }).setView([14.6349, -90.5069], 13);
+        setTileLayer('dark'); // capa por defecto
+        
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(pos => {
+                lastLat = pos.coords.latitude;
+                lastLon = pos.coords.longitude;
+                map.setView([lastLat, lastLon], 16);
+                marker = L.circleMarker([lastLat, lastLon], {
+                    radius: 8,
+                    color: '#facc15',
+                    fillColor: '#facc15',
+                    fillOpacity: 1
+                }).addTo(map);
+            });
+        }
+    }
+
+    function setTileLayer(type) {
+        let layerUrl;
+        if (type === 'dark') layerUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+        else if (type === 'satellite') layerUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+        else layerUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        
+        if (map.tileLayer) map.removeLayer(map.tileLayer);
+        map.tileLayer = L.tileLayer(layerUrl, {
+            attribution: '© OpenStreetMap, CARTO, Esri',
+            maxZoom: 19
+        }).addTo(map);
+        
+        document.querySelectorAll('.layer-btn').forEach(btn => btn.classList.remove('active'));
+        event.target.classList.add('active');
+    }
+
+    // NAVEGACIÓN
+    function showScreen(id) {
+        if (id === 'settings' && settings.pin) {
+            if (prompt('PIN de seguridad:') !== settings.pin) return;
+        }
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.getElementById('nav-'+id).classList.add('active');
+        if (id === 'driver') setTimeout(() => map.invalidateSize(), 200);
+        if (id === 'finance') updateFinanceStats();
+        if (id === 'maint') updateMaintenanceList();
+    }
+
+    // PERFILES
+    function setProfile(p) {
+        currentProfile = p;
+        document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('prof-'+p).classList.add('active');
+        if (active) updateFare();
+    }
+
+    function getMultiplier() {
+        if (currentProfile === 'frecuente') return 1 - settings.discount/100;
+        if (currentProfile === 'ejecutivo') return 1 + settings.extra/100;
+        return 1;
+    }
+
+    // VIAJE
+    function startTrip() {
+        if (active) return;
+        active = true;
+        paused = false;
+        distance = 0;
+        minutes = 0;
+        extraCharges = 0;
+        
+        watchId = navigator.geolocation.watchPosition(updateGPS, null, {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 5000
+        });
+        
+        timer = setInterval(() => {
+            if (!paused) {
+                minutes++;
+                updateFare();
+            }
+        }, 60000);
+        
+        updateTripStatus();
+        document.getElementById('floatWidget').classList.add('show');
+        speak('Viaje iniciado');
+    }
+
+    function pauseTrip() {
+        if (!active) return;
+        paused = !paused;
+        updateTripStatus();
+        speak(paused ? 'Viaje en pausa' : 'Reanudando viaje');
+    }
+
+    function endTrip() {
+        if (!active) return;
+        clearInterval(timer);
+        navigator.geolocation.clearWatch(watchId);
+        
+        if (distance > 0 || minutes > 0) {
+            saveTripToHistory();
+            alert(`✅ Viaje finalizado\n💰 Total: Q${fare.toFixed(2)}\n📏 ${distance.toFixed(2)} km\n⏱ ${minutes} min`);
+        }
+        
+        resetTrip();
+        document.getElementById('floatWidget').classList.remove('show');
+    }
+
+    function resetTrip() {
+        active = false;
+        paused = false;
+        distance = 0;
+        minutes = 0;
+        fare = 0;
+        extraCharges = 0;
+        if (routingControl) map.removeControl(routingControl);
+        updateFare();
+        updateTripStatus();
+    }
+
+    function updateGPS(pos) {
+        if (!active || paused) return;
+        const { latitude, longitude, speed } = pos.coords;
+        
+        // Actualizar marcador siempre
+        if (marker) marker.setLatLng([latitude, longitude]);
+        document.getElementById('speed').innerText = speed ? Math.round(speed * 3.6) : 0;
+        
+        // Calcular distancia solo si hay movimiento significativo
+        if (lastLat && lastLon) {
+            const step = map.distance([latitude, longitude], [lastLat, lastLon]) / 1000;
+            if (step > 0.005) {
+                distance += step;
+                lastLat = latitude;
+                lastLon = longitude;
+            }
+        } else {
+            lastLat = latitude;
+            lastLon = longitude;
+        }
+        updateFare();
+    }
+
+    function updateFare() {
+        const mult = getMultiplier();
+        const subtotal = settings.base + (distance * settings.km) + (minutes * settings.min);
+        fare = Math.max(settings.minta * mult, subtotal * mult) + extraCharges;
+        
+        document.getElementById('fare').innerText = `Q${fare.toFixed(2)}`;
+        document.getElementById('distance').innerText = distance.toFixed(2);
+        document.getElementById('time').innerText = minutes;
+        
+        const fuelCost = (distance / settings.kpg) * settings.fuel;
+        const net = fare - fuelCost;
+        document.getElementById('netProfit').innerText = `Ganancia Neta: Q${net.toFixed(2)}`;
+        
+        // Widget flotante
+        document.getElementById('floatFare').innerText = `Q${fare.toFixed(2)}`;
+        document.getElementById('floatDist').innerText = `${distance.toFixed(2)} km`;
+        document.getElementById('floatTime').innerText = `${minutes} min`;
+        document.getElementById('floatNet').innerText = `Neto: Q${net.toFixed(2)}`;
+    }
+
+    function updateTripStatus() {
+        const el = document.getElementById('tripStatus');
+        if (!active) el.innerHTML = '⚪ INACTIVO';
+        else if (paused) el.innerHTML = '🟡 EN PAUSA';
+        else el.innerHTML = '🟢 ACTIVO';
+    }
+
+    // BÚSQUEDA Y ESTIMACIÓN
+    function openRouteModal() { document.getElementById('routeModal').style.display = 'block'; }
+    function closeModal() { document.getElementById('routeModal').style.display = 'none'; }
+
+    async function searchAddress() {
+        const query = document.getElementById('addressInput').value;
+        const resDiv = document.getElementById('searchResults');
+        if (query.length < 3) return;
+        const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&countrycodes=gt&limit=5`);
+        const data = await resp.json();
+        resDiv.innerHTML = data.map(p => `
+            <div class="history-item" onclick="selectDest(${p.lat}, ${p.lon}, '${p.display_name.split(',')[0]}')">
+                <b>📍 ${p.display_name.split(',')[0]}</b><br><small>${p.display_name.substring(0,40)}...</small>
+            </div>
+        `).join('');
+    }
+
+    function searchDestinations(query) {
+        if (searchTimeout) clearTimeout(searchTimeout);
+        if (query.length < 3) {
+            document.getElementById('suggestions').style.display = 'none';
+            return;
+        }
+        searchTimeout = setTimeout(async () => {
+            const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&countrycodes=gt&limit=5`);
+            const data = await resp.json();
+            const suggDiv = document.getElementById('suggestions');
+            suggDiv.innerHTML = data.map(p => `
+                <div class="suggestion-item" onclick="selectDest(${p.lat}, ${p.lon}, '${p.display_name.split(',')[0]}')">
+                    ${p.display_name.split(',')[0]}
+                </div>
+            `).join('');
+            suggDiv.style.display = data.length ? 'block' : 'none';
+        }, 300);
+    }
+
+    function selectDest(lat, lon, name) {
+        document.getElementById('suggestions').style.display = 'none';
+        closeModal();
+        document.getElementById('destInput').value = name;
+        
+        if (!lastLat || !lastLon) {
+            alert('Esperando ubicación GPS...');
+            return;
+        }
+        
+        // Calcular ruta
+        if (routingControl) map.removeControl(routingControl);
+        routingControl = L.Routing.control({
+            waypoints: [L.latLng(lastLat, lastLon), L.latLng(lat, lon)],
+            createMarker: () => null,
+            lineOptions: { styles: [{ color: '#facc15', weight: 6 }] },
+            show: false
+        }).addTo(map);
+        
+        routingControl.on('routesfound', e => {
+            const r = e.routes[0];
+            const dKm = r.summary.totalDistance / 1000;
+            const tMin = Math.round(r.summary.totalTime / 60);
+            const mult = getMultiplier();
+            const est = Math.max(settings.minta * mult, (settings.base + dKm*settings.km + tMin*settings.min) * mult);
+            
+            currentEstimate = {
+                dest: name,
+                lat, lon,
+                km: dKm,
+                min: tMin,
+                price: est,
+                fuel: (dKm / settings.kpg) * settings.fuel
+            };
+            
+            showEstimateCard();
+        });
+    }
+
+    function showEstimateCard() {
+        if (!currentEstimate) return;
+        const e = currentEstimate;
+        document.getElementById('estimateDetails').innerHTML = `
+            <div class="estimate-row"><span>📍 Destino:</span> <span style="color:white;">${e.dest}</span></div>
+            <div class="estimate-row"><span>📏 Distancia:</span> <span>${e.km.toFixed(1)} km</span></div>
+            <div class="estimate-row"><span>⏱ Tiempo:</span> <span>${e.min} min</span></div>
+            <div class="estimate-row"><span>⛽ Combustible:</span> <span style="color:#ef4444;">Q${e.fuel.toFixed(2)}</span></div>
+            <div class="estimate-total">Q${e.price.toFixed(2)}</div>
+        `;
+        document.getElementById('estimateCard').classList.add('show');
+    }
+
+    function hideEstimate() {
+        document.getElementById('estimateCard').classList.remove('show');
+    }
+
+    function useEstimateRoute() {
+        if (!currentEstimate) return;
+        if (routingControl) map.removeControl(routingControl);
+        routingControl = L.Routing.control({
+            waypoints: [L.latLng(lastLat, lastLon), L.latLng(currentEstimate.lat, currentEstimate.lon)],
+            createMarker: () => null,
+            lineOptions: { styles: [{ color: '#facc15', weight: 6 }] },
+            show: true
+        }).addTo(map);
+    }
+
+    function shareEstimate() {
+        if (!currentEstimate) return;
+        const e = currentEstimate;
+        const msg = `🚖 *TAXIMETER GT - COTIZACIÓN*%0A📍 ${e.dest}%0A📏 ${e.km.toFixed(1)} km%0A⏱ ${e.min} min%0A⛽ Q${e.fuel.toFixed(2)} combustible%0A💰 *TOTAL: Q${e.price.toFixed(2)}*`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`);
+    }
+
+    function manualSearch() {
+        const q = document.getElementById('destInput').value;
+        if (q) searchDestinations(q);
+    }
+
+    // MANTENIMIENTO
+    function addMaintenance() {
+        const desc = document.getElementById('maintDesc').value;
+        const amt = parseFloat(document.getElementById('maintAmount').value);
+        if (desc && amt > 0) {
+            maintenance.push({ desc, amt, date: new Date().toLocaleDateString() });
+            localStorage.setItem('taxi_maintenance', JSON.stringify(maintenance));
+            document.getElementById('maintDesc').value = '';
+            document.getElementById('maintAmount').value = '';
+            updateMaintenanceList();
+            updateFinanceStats();
+        }
+    }
+
+    function updateMaintenanceList() {
+        const list = document.getElementById('maintenanceList');
+        if (maintenance.length === 0) {
+            list.innerHTML = '<div style="text-align:center; color:#9ca3af;">No hay registros</div>';
+            document.getElementById('totalMaint').innerText = 'Q0.00';
+            return;
+        }
+        list.innerHTML = maintenance.reverse().map(m => `
+            <div class="maintenance-item">
+                <span>${m.date} - ${m.desc}</span>
+                <span style="color:#f59e0b;">Q${m.amt.toFixed(2)}</span>
+            </div>
+        `).join('');
+        const total = maintenance.reduce((a, b) => a + b.amt, 0);
+        document.getElementById('totalMaint').innerText = `Q${total.toFixed(2)}`;
+    }
+
+    // FINANZAS E HISTORIAL
+    function saveTripToHistory() {
+        const fuelCost = (distance / settings.kpg) * settings.fuel;
+        history.unshift({
+            date: new Date().toLocaleString(),
+            profile: currentProfile,
+            distance: distance.toFixed(2),
+            minutes,
+            fare: fare.toFixed(2),
+            fuel: fuelCost.toFixed(2),
+            net: (fare - fuelCost).toFixed(2)
+        });
+        if (history.length > 50) history.pop();
+        localStorage.setItem('taxi_history', JSON.stringify(history));
+        updateHistoryList();
+        updateFinanceStats();
+    }
+
+    function updateHistoryList() {
+        const list = document.getElementById('historyList');
+        if (history.length === 0) {
+            list.innerHTML = '<div style="text-align:center; color:#9ca3af;">Sin viajes</div>';
+            return;
+        }
+        list.innerHTML = history.map(h => `
+            <div class="history-item">
+                <div style="display:flex; justify-content:space-between;">
+                    <span style="color:#9ca3af;">${h.date.split(',')[0]}</span>
+                    <span style="color:var(--gold);">Q${h.fare}</span>
+                </div>
+                <div>${h.distance} km | ${h.minutes} min</div>
+                <div style="font-size:11px;">Neto: Q${h.net}</div>
+            </div>
+        `).join('');
+    }
+
+    function updateFinanceStats() {
+        const today = new Date().toLocaleDateString();
+        let tripsToday = 0, grossToday = 0, distToday = 0;
+        history.forEach(h => {
+            if (h.date.includes(today)) {
+                tripsToday++;
+                grossToday += parseFloat(h.fare);
+                distToday += parseFloat(h.distance);
+            }
+        });
+        const fuelToday = (distToday / settings.kpg) * settings.fuel;
+        const maintToday = maintenance
+            .filter(m => m.date === today)
+            .reduce((a, b) => a + b.amt, 0);
+        
+        document.getElementById('statsTrips').innerText = tripsToday;
+        document.getElementById('statsGross').innerText = `Q${grossToday.toFixed(2)}`;
+        document.getElementById('statsFuel').innerText = `Q${fuelToday.toFixed(2)}`;
+        document.getElementById('statsMaint').innerText = `Q${maintToday.toFixed(2)}`;
+        document.getElementById('statsNet').innerText = `Q${(grossToday - fuelToday - maintToday).toFixed(2)}`;
+    }
+
+    function exportCSV() {
+        if (history.length === 0) return alert('No hay datos');
+        let csv = "Fecha,Perfil,KM,Minutos,Total,Combustible,Neto\n";
+        history.forEach(h => {
+            csv += `"${h.date}",${h.profile},${h.distance},${h.minutes},${h.fare},${h.fuel},${h.net}\n`;
+        });
+        const blob = new Blob(["\uFEFF"+csv], {type: 'text/csv'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `taximetro_${new Date().toISOString().slice(0,10)}.csv`;
+        a.click();
+    }
+
+    function clearHistory() {
+        if (confirm('¿Eliminar todo el historial?')) {
+            history = [];
+            localStorage.removeItem('taxi_history');
+            updateHistoryList();
+            updateFinanceStats();
+        }
+    }
+
+    // CONFIGURACIÓN
+    function loadSettings() {
+        const s = localStorage.getItem('taxi_cfg');
+        if (s) settings = { ...settings, ...JSON.parse(s) };
+        document.getElementById('cfg-base').value = settings.base;
+        document.getElementById('cfg-km').value = settings.km;
+        document.getElementById('cfg-min').value = settings.min;
+        document.getElementById('cfg-minta').value = settings.minta;
+        document.getElementById('cfg-kpg').value = settings.kpg;
+        document.getElementById('cfg-fuel').value = settings.fuel;
+        document.getElementById('cfg-desc').value = settings.discount;
+        document.getElementById('cfg-rec').value = settings.extra;
+        document.getElementById('pinCode').value = settings.pin;
+    }
+
+    function saveSettings() {
+        settings.base = parseFloat(document.getElementById('cfg-base').value) || 10;
+        settings.km = parseFloat(document.getElementById('cfg-km').value) || 5;
+        settings.min = parseFloat(document.getElementById('cfg-min').value) || 1;
+        settings.minta = parseFloat(document.getElementById('cfg-minta').value) || 15;
+        settings.kpg = parseFloat(document.getElementById('cfg-kpg').value) || 45;
+        settings.fuel = parseFloat(document.getElementById('cfg-fuel').value) || 34.50;
+        settings.discount = parseFloat(document.getElementById('cfg-desc').value) || 10;
+        settings.extra = parseFloat(document.getElementById('cfg-rec').value) || 20;
+        settings.pin = document.getElementById('pinCode').value;
+        
+        localStorage.setItem('taxi_cfg', JSON.stringify(settings));
+        alert('Configuración guardada');
+        if (active) updateFare();
+    }
+
+    // UTILIDADES
+    function addExtra() {
+        const e = prompt('Monto extra (peajes/parqueos):', '0');
+        if (e && !isNaN(e)) {
+            extraCharges += parseFloat(e);
+            updateFare();
+        }
+    }
+
+    function toggleFloat() {
+        document.getElementById('floatWidget').classList.toggle('show');
+    }
+
+    function updateFloat() {
+        if (!active) return;
+        updateFare();
+    }
+
+    function sendEmergency() {
+        if (!lastLat || !lastLon) return alert('Esperando ubicación GPS...');
+        const url = `https://www.google.com/maps?q=${lastLat},${lastLon}`;
+        window.open(`https://wa.me/?text=${encodeURIComponent('⚠️ ¡ALERTA DE SEGURIDAD! Mi ubicación actual: ' + url)}`);
+    }
+
+    function speak(text) {
+        if ('speechSynthesis' in window) {
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'es-GT';
+            speechSynthesis.speak(u);
+        }
+    }
+</script>
+</body>
+</html>
